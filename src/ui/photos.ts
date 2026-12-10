@@ -1,7 +1,7 @@
 import type { PhotoItem } from "../core/doc";
 import { readPhotoDate } from "../core/exif";
 
-export const MAX_PHOTOS = 16;
+export const MAX_PHOTOS = 60;
 
 let seq = 0;
 

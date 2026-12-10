@@ -224,7 +224,38 @@ export function mount(root: HTMLElement): void {
     };
     return el(
       "div",
-      { class: "photo-row" },
+      {
+        class: "photo-row",
+        // 整行可拖动换顺序：拖起时记下索引，放到另一行时把两张换个位置
+        attrs: { draggable: "true", "data-idx": String(i) },
+        on: {
+          dragstart: (e) => {
+            (e as DragEvent).dataTransfer?.setData("text/plain", String(i));
+            (e.currentTarget as HTMLElement).classList.add("dragging");
+          },
+          dragend: (e) => {
+            (e.currentTarget as HTMLElement).classList.remove("dragging");
+          },
+          dragover: (e) => {
+            e.preventDefault();
+            (e.currentTarget as HTMLElement).classList.add("over");
+          },
+          dragleave: (e) => {
+            (e.currentTarget as HTMLElement).classList.remove("over");
+          },
+          drop: (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const from = Number((e as DragEvent).dataTransfer?.getData("text/plain") ?? "-1");
+            if (!Number.isInteger(from) || from < 0 || from === i) return;
+            const photos = [...doc.photos];
+            const [moved] = photos.splice(from, 1);
+            photos.splice(i, 0, moved);
+            update({ photos });
+            rebuild();
+          },
+        },
+      },
       el("span", { class: "idx", text: String(i + 1).padStart(2, "0") }),
       thumb,
       cap,
