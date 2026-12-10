@@ -5,6 +5,8 @@ import { clipText, FONT_BODY } from "../core/draw";
 import { emptyHint } from "./grid";
 
 const WEEKDAY = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+const WEEKDAY_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MON_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /**
  * 模板 E：周报（7 天 × 每天一条）
@@ -38,9 +40,11 @@ export function weekBody(p: Painter, y0: number, y1: number): void {
 
     // 左侧：日 + 月/星期/张数
     p.text(dd, M, y + Math.round(rowH * 0.44), { size: clamp(Math.round(rowH * 0.32), 24, 40), weight: 700, color: col, track: -1 });
-    const wd = Number.isNaN(d.getTime()) ? "" : WEEKDAY[d.getDay()];
-    p.text(`${mm} 月 · ${wd}`, M, y + Math.round(rowH * 0.44) + 20, { size: 13, weight: 500, color: pal.muted });
-    p.text(`${g.items.length} 张`, M, y + Math.round(rowH * 0.44) + 40, { size: 13, weight: 500, color: pal.muted });
+    const en = p.lang === "en";
+    const wd = Number.isNaN(d.getTime()) ? "" : (en ? WEEKDAY_EN : WEEKDAY)[d.getDay()];
+    const meta = en ? `${MON_EN[Number(mm) - 1]} · ${wd}` : `${mm} 月 · ${wd}`;
+    p.text(meta, M, y + Math.round(rowH * 0.44) + 20, { size: 13, weight: 500, color: pal.muted });
+    p.text(en ? `${g.items.length} photos` : `${g.items.length} 张`, M, y + Math.round(rowH * 0.44) + 40, { size: 13, weight: 500, color: pal.muted });
 
     // 右侧：最多 3 张缩略图，高度跟行高走
     const maxThumbs = 3;
