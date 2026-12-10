@@ -1,0 +1,587 @@
+import { emptyDoc, isoDate, PALETTES, SIZES, type SheetDoc, type SizeKey, type TemplateId } from "../core/doc";
+import { renderSheet } from "../core/render";
+import { TEMPLATES, templateById } from "../templates";
+import { PACKS, type Pack } from "../packs";
+import { makeT, type Lang, type T } from "./i18n";
+import { filesToPhotos, MAX_PHOTOS, revokeAll, sortByTime } from "./photos";
+
+type El<K extends keyof HTMLElementTagNameMap> = HTMLElementTagNameMap[K];
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  opts: { class?: string; text?: string; html?: string; attrs?: Record<string, string>; on?: Record<string, (ev: Event) => void> } = {},
+  ...kids: (Node | string)[]
+): El<K> {
+  const node = document.createElement(tag);
+  if (opts.class) node.className = opts.class;
+  if (opts.text != null) node.textContent = opts.text;
+  if (opts.html != null) node.innerHTML = opts.html;
+  if (opts.attrs) for (const [k, v] of Object.entries(opts.attrs)) node.setAttribute(k, v);
+  if (opts.on) for (const [k, fn] of Object.entries(opts.on)) node.addEventListener(k, fn);
+  for (const kid of kids) node.append(kid);
+  return node;
+}
+
+const STORE_KEY = "dailysheet.v2";
+
+interface Meta {
+  template: TemplateId;
+  kicker: string;
+  bottomLabel: string;
+  palette: string;
+  size: SizeKey;
+  title: string;
+  subtitle: string;
+  date: string;
+  fields: { label: string; value: string }[];
+  bullets: string;
+  progress: number | null;
+  footer: string;
+  lang: Lang;
+  pack: string;
+}
+
+export function mount(root: HTMLElement): void {
+  let lang: Lang = (localStorage.getItem(`${STORE_KEY}.lang`) as Lang) || "zh";
+  let doc: SheetDoc = loadMeta() ?? emptyDoc();
+  let scale = 2;
+  let currentPack = "site";
+  let t: T = makeT(lang);
+
+  const sidebar = el("aside", { class: "sidebar" });
+  const stage = el("main", { class: "stage" });
+  const preview = el("div", { class: "paper" });
+  const pill = el("div", { class: "pill" });
+  stage.append(pill, preview);
+  root.append(sidebar, stage);
+
+  const canvasHost = el("div", { class: "canvas-host" });
+  preview.append(canvasHost);
+
+  // ---------- 渲染 ----------
+
+  let raf = 0;
+  function drawSoon(): void {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      draw();
+    });
+  }
+
+  function draw(): void {
+    const tpl = templateById(doc.template);
+    const canvas = renderSheet(doc, tpl, scale >= 2 ? 2 : 1);
+    canvasHost.replaceChildren(canvas);
+    // 给自动化测试/截图脚本留一个句柄（也方便用户自己在控制台导出）
+    (window as unknown as { __sheetCanvas?: HTMLCanvasElement }).__sheetCanvas = canvas;
+    const s = SIZES[doc.size];
+    pill.textContent = `${t("exportHint", { px: s.px })}`;
+  }
+
+  function persist(): void {
+    const meta: Meta = {
+      template: doc.template,
+      kicker: doc.kicker,
+      bottomLabel: doc.bottomLabel,
+      palette: doc.palette,
+      size: doc.size,
+      title: doc.title,
+      subtitle: doc.subtitle,
+      date: doc.date,
+      fields: doc.fields,
+      bullets: doc.bullets,
+      progress: doc.progress,
+      footer: doc.footer,
+      lang,
+      pack: currentPack,
+    };
+    localStorage.setItem(STORE_KEY, JSON.stringify(meta));
+    localStorage.setItem(`${STORE_KEY}.lang`, lang);
+  }
+
+  function loadMeta(): SheetDoc | null {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return null;
+      const m = JSON.parse(raw) as Meta;
+      const base = emptyDoc();
+      currentPack = m.pack || "site";
+      lang = m.lang || lang;
+      return {
+        ...base,
+        template: m.template ?? base.template,
+        kicker: m.kicker ?? base.kicker,
+        bottomLabel: m.bottomLabel ?? base.bottomLabel,
+        palette: m.palette ?? base.palette,
+        size: m.size ?? base.size,
+        title: m.title ?? "",
+        subtitle: m.subtitle ?? "",
+        date: m.date ?? base.date,
+        fields: Array.isArray(m.fields) && m.fields.length === 4 ? m.fields : base.fields,
+        bullets: m.bullets ?? "",
+        progress: m.progress ?? null,
+        footer: m.footer ?? "",
+        photos: [],
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function update(patch: Partial<SheetDoc>): void {
+    doc = { ...doc, ...patch };
+    persist();
+    drawSoon();
+    if ("size" in patch || "template" in patch) rebuild();
+  }
+
+  // ---------- 小部件 ----------
+
+  function section(title: string, ...kids: (Node | string)[]): HTMLElement {
+    return el("section", { class: "sec" }, el("h2", { text: title }), ...kids);
+  }
+
+  function chip(label: string, on: boolean, fn: () => void, extra?: string): HTMLElement {
+    return el("button", { class: `chip${on ? " on" : ""}`, text: label, attrs: { type: "button", title: extra ?? "" }, on: { click: fn } });
+  }
+
+  function fieldRow(i: number): HTMLElement {
+    const f = doc.fields[i];
+    const label = el("input", {
+      class: "mini",
+      attrs: { placeholder: t("fieldLabel"), value: f.label, maxlength: "8" },
+      on: {
+        input: (e) => {
+          const v = (e.target as HTMLInputElement).value;
+          const fields = doc.fields.map((x, k) => (k === i ? { ...x, label: v } : x));
+          update({ fields });
+        },
+      },
+    });
+    const value = el("input", {
+      attrs: { placeholder: t("fieldValue"), value: f.value, maxlength: "22" },
+      on: {
+        input: (e) => {
+          const v = (e.target as HTMLInputElement).value;
+          const fields = doc.fields.map((x, k) => (k === i ? { ...x, value: v } : x));
+          update({ fields });
+        },
+      },
+    });
+    return el("div", { class: "field-row" }, label, value);
+  }
+
+  function photoRow(p: SheetDoc["photos"][number], i: number): HTMLElement {
+    const thumb = el("img", { class: "thumb", attrs: { src: p.url, alt: "" } });
+    const cap = el("input", {
+      attrs: { placeholder: t("captionPh"), value: p.caption, maxlength: "24" },
+      on: {
+        input: (e) => {
+          const v = (e.target as HTMLInputElement).value;
+          const photos = doc.photos.map((x, k) => (k === i ? { ...x, caption: v } : x));
+          update({ photos });
+        },
+      },
+    });
+    const move = (dir: -1 | 1) => () => {
+      const photos = [...doc.photos];
+      const j = i + dir;
+      if (j < 0 || j >= photos.length) return;
+      [photos[i], photos[j]] = [photos[j], photos[i]];
+      update({ photos });
+      rebuild();
+    };
+    const del = () => {
+      URL.revokeObjectURL(p.url);
+      update({ photos: doc.photos.filter((_, k) => k !== i) });
+      rebuild();
+    };
+    return el(
+      "div",
+      { class: "photo-row" },
+      el("span", { class: "idx", text: String(i + 1).padStart(2, "0") }),
+      thumb,
+      cap,
+      el("button", { class: "icon", text: "↑", attrs: { type: "button", title: t("up") }, on: { click: move(-1) } }),
+      el("button", { class: "icon", text: "↓", attrs: { type: "button", title: t("down") }, on: { click: move(1) } }),
+      el("button", { class: "icon danger", text: "✕", attrs: { type: "button", title: t("remove") }, on: { click: del } }),
+    );
+  }
+
+  // ---------- 导入 ----------
+
+  const fileInput = el("input", { attrs: { type: "file", accept: "image/*,.heic,.heif", multiple: "" } });
+
+  async function addFiles(files: File[]): Promise<void> {
+    const { items, dropped } = await filesToPhotos(files);
+    const merged = sortByTime([...doc.photos, ...items]).slice(0, MAX_PHOTOS);
+    update({ photos: merged });
+    rebuild();
+    if (dropped > 0) alert(t("overflowing"));
+  }
+
+  fileInput.addEventListener("change", () => {
+    const files = Array.from(fileInput.files ?? []);
+    fileInput.value = "";
+    if (files.length) void addFiles(files);
+  });
+
+  function dropzone(): HTMLElement {
+    const zone = el(
+      "div",
+      { class: "drop" },
+      el("strong", { text: t("drop") }),
+      el("span", { text: t("dropHint") }),
+      el("span", { class: "count", text: t("photos", { n: doc.photos.length }) }),
+      fileInput,
+    );
+    zone.addEventListener("click", (e) => {
+      if (e.target !== fileInput) fileInput.click();
+    });
+    zone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      zone.classList.add("over");
+    });
+    zone.addEventListener("dragleave", () => zone.classList.remove("over"));
+    zone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      zone.classList.remove("over");
+      const files = Array.from(e.dataTransfer?.files ?? []);
+      if (files.length) void addFiles(files);
+    });
+    return zone;
+  }
+
+  // ---------- 导出 ----------
+
+  function fileName(ext: string): string {
+    const base = (doc.title || "dailysheet").replace(/[\\/:*?"<>|\s]+/g, "-").slice(0, 40);
+    return `${base}-${doc.date || isoDate(new Date())}.${ext}`;
+  }
+
+  function download(type: "png" | "jpg"): void {
+    const canvas = renderSheet(doc, templateById(doc.template), 2);
+    const mime = type === "png" ? "image/png" : "image/jpeg";
+    try {
+      canvas.toBlob(finishDownload(type), mime, 0.94);
+    } catch {
+      // file:// 下把本地图片画进画布会把画布标记为「跨源」，浏览器不允许再导出
+      window.alert(
+        "这张图里有无法导出的本地文件。\n\n" +
+          "双击打开的单文件版受浏览器限制：示例图会把画布标记成「跨源」，导出会被拦。\n" +
+          "把你自己的照片拖进来就正常了；或改用在线版 / npm run dev。",
+      );
+      return;
+    }
+  }
+
+  function finishDownload(type: "png" | "jpg") {
+    return (blob: Blob | null) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = el("a", { attrs: { href: url, download: fileName(type) } });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    };
+  }
+
+  // ---------- 组装侧栏 ----------
+
+  function applyPack(p: Pack): void {
+    currentPack = p.id;
+    doc = {
+      ...doc,
+      template: p.template,
+      palette: p.palette,
+      kicker: p.kicker,
+      bottomLabel: p.bottomLabel,
+      title: p.title,
+      subtitle: p.subtitle,
+      fields: p.fields.map((f) => ({ ...f })),
+      bullets: p.bullets,
+      footer: p.footer,
+    };
+    persist();
+    rebuild();
+  }
+
+  function rebuild(): void {
+    sidebar.replaceChildren();
+    t = makeT(lang);
+
+    sidebar.append(
+      el(
+        "header",
+        { class: "brand" },
+        el("div", { class: "brand-mark", text: "一页" }),
+        el("div", { class: "brand-text" }, el("strong", { text: t("app") }), el("span", { text: t("tagline") })),
+        el("button", {
+          class: "lang",
+          text: t("lang"),
+          attrs: { type: "button" },
+          on: {
+            click: () => {
+              lang = lang === "zh" ? "en" : "zh";
+              persist();
+              rebuild();
+            },
+          },
+        }),
+      ),
+    );
+
+    // 照片
+    const photoKids: (Node | string)[] = [dropzone()];
+    if (doc.photos.length) {
+      photoKids.push(el("p", { class: "note", text: t("sortNote") }));
+      doc.photos.forEach((p, i) => photoKids.push(photoRow(p, i)));
+    } else {
+      photoKids.push(el("p", { class: "note", text: t("emptyPhotos") }));
+    }
+    sidebar.append(section(t("importTitle"), ...photoKids));
+
+    // 素材包
+    const packs = el("div", { class: "chips" });
+    for (const p of PACKS) {
+      packs.append(chip(p.id === currentPack ? `${p.zh} ·` : p.zh, p.id === currentPack, () => applyPack(p), p.note));
+    }
+    sidebar.append(section(t("pack"), packs));
+
+    // 版式
+    const tpls = el("div", { class: "chips" });
+    for (const tpl of TEMPLATES) {
+      tpls.append(chip(tpl.zh, tpl.id === doc.template, () => update({ template: tpl.id }), tpl.hintZh));
+    }
+    sidebar.append(section(t("template"), tpls));
+
+    // 尺寸 + 配色
+    const sizeSel = el(
+      "select",
+      {
+        on: {
+          change: (e) => update({ size: (e.target as HTMLSelectElement).value as SizeKey }),
+        },
+      },
+      ...(Object.keys(SIZES) as SizeKey[]).map((k) =>
+        el("option", { attrs: { value: k, ...(k === doc.size ? { selected: "selected" } : {}) }, text: `${SIZES[k].zh} · ${SIZES[k].px}` }),
+      ),
+    );
+    const dots = el("div", { class: "dots" });
+    for (const pl of PALETTES) {
+      const b = el("button", {
+        class: `dot${pl.id === doc.palette ? " on" : ""}`,
+        attrs: { type: "button", title: pl.zh },
+        on: { click: () => update({ palette: pl.id }) },
+      });
+      b.style.background = pl.paper;
+      b.style.setProperty("--accent", pl.accent);
+      dots.append(b);
+    }
+    sidebar.append(section(t("size"), sizeSel, el("div", { class: "spacer8" }), section(t("palette"), dots)));
+
+    // 页眉
+    const titleIn = el("input", {
+      attrs: { placeholder: t("titlePh"), value: doc.title, maxlength: "28" },
+      on: { input: (e) => update({ title: (e.target as HTMLInputElement).value }) },
+    });
+    const subIn = el("input", {
+      attrs: { placeholder: t("subtitlePh"), value: doc.subtitle, maxlength: "28" },
+      on: { input: (e) => update({ subtitle: (e.target as HTMLInputElement).value }) },
+    });
+    const dateIn = el("input", {
+      attrs: { type: "date", value: doc.date },
+      on: { input: (e) => update({ date: (e.target as HTMLInputElement).value }) },
+    });
+    sidebar.append(
+      section(
+        t("head"),
+        el("label", { class: "lbl", text: t("title") }),
+        titleIn,
+        el("label", { class: "lbl", text: t("subtitle") }),
+        subIn,
+        el("label", { class: "lbl", text: t("date") }),
+        dateIn,
+      ),
+    );
+
+    // 字段
+    const rows = el("div", { class: "fields" });
+    for (let i = 0; i < 4; i++) rows.append(fieldRow(i));
+    sidebar.append(section(t("fields"), rows));
+
+    // 要点
+    const bullets = el("textarea", {
+      attrs: { placeholder: t("bulletsPh"), rows: "5", maxlength: "260" },
+      on: { input: (e) => update({ bullets: (e.target as HTMLTextAreaElement).value }) },
+    });
+    bullets.value = doc.bullets;
+    sidebar.append(section(t("bullets"), bullets));
+
+    // 进度
+    const prog = el("input", {
+      attrs: { type: "range", min: "0", max: "100", step: "1", value: String(doc.progress ?? 0) },
+      on: {
+        input: (e) => update({ progress: Number((e.target as HTMLInputElement).value) }),
+      },
+    });
+    const progVal = el("span", { class: "val", text: doc.progress === null ? t("progressOff") : `${doc.progress}%` });
+    const progRow = el("div", { class: "row" }, prog, progVal);
+    const progToggle = el("button", {
+      class: "ghost",
+      text: doc.progress === null ? t("progress") : t("progressOff"),
+      attrs: { type: "button" },
+      on: {
+        click: () => {
+          update({ progress: doc.progress === null ? 60 : null });
+          rebuild();
+        },
+      },
+    });
+    sidebar.append(section(t("progress"), progRow, progToggle));
+
+    // 署名
+    const foot = el("input", {
+      attrs: { placeholder: t("footerPh"), value: doc.footer, maxlength: "30" },
+      on: { input: (e) => update({ footer: (e.target as HTMLInputElement).value }) },
+    });
+    sidebar.append(section(t("footer"), foot));
+
+    // 导出
+    const scaleSel = el(
+      "select",
+      {
+        on: {
+          change: (e) => {
+            scale = (e.target as HTMLSelectElement).value === "2" ? 2 : 1;
+            drawSoon();
+          },
+        },
+      },
+      el("option", { attrs: { value: "2", ...(scale === 2 ? { selected: "selected" } : {}) }, text: "2x（推荐）" }),
+      el("option", { attrs: { value: "1", ...(scale === 1 ? { selected: "selected" } : {}) }, text: "1x（快）" }),
+    );
+    sidebar.append(
+      section(
+        t("export"),
+        el("label", { class: "lbl", text: t("scale") }),
+        scaleSel,
+        el("div", { class: "row" },
+          el("button", { class: "primary", text: t("exportPng"), attrs: { type: "button" }, on: { click: () => download("png") } }),
+          el("button", { class: "ghost", text: t("exportJpg"), attrs: { type: "button" }, on: { click: () => download("jpg") } }),
+        ),
+        el("div", { class: "row" },
+          el("button", { class: "ghost", text: t("demo"), attrs: { type: "button" }, on: { click: () => void loadDemo() } }),
+          el("button", {
+            class: "ghost danger",
+            text: t("clear"),
+            attrs: { type: "button" },
+            on: {
+              click: () => {
+                revokeAll(doc.photos);
+                const keepLang = lang;
+                doc = emptyDoc();
+                lang = keepLang;
+                persist();
+                rebuild();
+              },
+            },
+          }),
+        ),
+      ),
+    );
+
+    sidebar.append(el("p", { class: "privacy", text: t("privacy") }));
+    drawSoon();
+  }
+
+  // ---------- 示例素材 ----------
+
+  async function loadDemo(): Promise<void> {
+    const pack = PACKS.find((p) => p.id === "travel")!;
+    applyPack(pack);
+    // 单文件版常常是双击打开的，file:// 下 fetch 会被拦，所以内置一份清单兜底
+    const DEMO_FALLBACK = [
+      { file: "d1.jpg", caption: "盘山公路，雾在山腰", date: "2026-09-12" },
+      { file: "d2.jpg", caption: "峡湾边，风把话吹散", date: "2026-09-12" },
+      { file: "d3.jpg", caption: "瀑布要走二十分钟", date: "2026-09-12" },
+      { file: "d4.jpg", caption: "河边扎营", date: "2026-09-13" },
+      { file: "d5.jpg", caption: "运气好，撞见一道彩虹", date: "2026-09-13" },
+      { file: "d6.jpg", caption: "房东的狗，赖着不走", date: "2026-09-14" },
+      { file: "d7.jpg", caption: "抬头看见一只秃鹫", date: "2026-09-14" },
+      { file: "d8.jpg", caption: "雪山，冷到手发麻", date: "2026-09-14" },
+    ];
+    try {
+      const list = await fetch("./samples/list.json", { cache: "no-cache" })
+        .then((r) => (r.ok ? (r.json() as Promise<{ file: string; caption: string; date?: string }[]>) : null))
+        .catch(() => null)
+        .then((v) => v ?? DEMO_FALLBACK);
+      const photos: SheetDoc["photos"] = [];
+      for (const [i, s] of list.slice(0, 9).entries()) {
+        const url = new URL(`./samples/${s.file}`, location.href).href;
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const im = new Image();
+          im.onload = () => resolve(im);
+          im.onerror = () => reject(new Error(s.file));
+          im.src = url;
+        }).catch(() => null);
+        if (!img) continue;
+        photos.push({
+          id: `demo${i}`,
+          url,
+          img,
+          caption: s.caption,
+          name: s.file,
+          takenAt: s.date ? new Date(`${s.date}T09:00:00`) : null,
+        });
+      }
+      if (photos.length) update({ photos });
+    } catch {
+      /* 没有示例素材也不影响使用 */
+    }
+    rebuild();
+  }
+
+  // 快捷键：Cmd/Ctrl+S 导出 PNG
+  window.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      download("png");
+    }
+  });
+
+  // 直接往页面里粘贴截图
+  window.addEventListener("paste", (e) => {
+    const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
+    if (files.length) void addFiles(files);
+  });
+
+  // 给自动化脚本 / 高级用户的调试入口（README 里有说明）
+  (window as unknown as { __sheetApi?: unknown }).__sheetApi = {
+    set: (patch: Partial<SheetDoc>) => update(patch),
+    setTemplate: (id: TemplateId) => update({ template: id }),
+    loadDemo,
+    getDoc: () => doc,
+    canvas: () => (window as unknown as { __sheetCanvas?: HTMLCanvasElement }).__sheetCanvas,
+  };
+
+  void doc;
+  rebuild();
+  const autoPack = PACKS.find((p) => p.id === currentPack);
+  if (!localStorage.getItem(STORE_KEY) && autoPack) applyPack(autoPack);
+  // 首次打开塞点示例，避免空白页劝退。
+  // 但双击打开的单文件版（file://）不能这么做：把本地图片画进 canvas 会污染画布，导出会被浏览器拦。
+  if (location.protocol !== "file:" && !localStorage.getItem(`${STORE_KEY}.demo`)) {
+    localStorage.setItem(`${STORE_KEY}.demo`, "1");
+    void loadDemo();
+  } else if (location.protocol === "file:" && !doc.photos.length) {
+    sidebar.append(
+      el("p", {
+        class: "privacy",
+        text: "双击打开的单文件版：受浏览器限制，示例图会让画布无法导出，所以不自动加载。把你的照片拖进来就能正常导出。",
+      }),
+    );
+  }
+}
