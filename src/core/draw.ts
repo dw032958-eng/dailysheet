@@ -200,7 +200,7 @@ export function paperNoise(ctx: CanvasRenderingContext2D): CanvasPattern | null 
   return noiseCache;
 }
 
-export function pickDate(iso: string): { y: number; m: number; d: number; dow: string } | null {
+export function pickDate(iso: string): { y: number; m: number; d: number; dow: string; dowEn: string } | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
   if (!m) return null;
   const y = Number(m[1]);
@@ -209,7 +209,8 @@ export function pickDate(iso: string): { y: number; m: number; d: number; dow: s
   if (mo < 1 || mo > 12 || da < 1 || da > 31) return null;
   const dt = new Date(y, mo - 1, da);
   const dow = "日一二三四五六"[dt.getDay()];
-  return { y, m: mo, d: da, dow };
+  const dowEn = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][dt.getDay()];
+  return { y, m: mo, d: da, dow, dowEn };
 }
 
 export function pad2(n: number): string {

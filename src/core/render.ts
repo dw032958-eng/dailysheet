@@ -17,6 +17,8 @@ import {
 import { clamp, splitLines } from "./layout";
 import type { SheetTemplate } from "../templates";
 
+const MON_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 /**
  * Painter：管一张纸的「页眉 / 字段条 / 底部块 / 页脚」这些固定件，
  * 中间那块正文交给模板自己画。所有单位都是逻辑像素（画布宽 1080）。
@@ -28,13 +30,16 @@ export class Painter {
   readonly M: number;
   readonly pal: Palette;
   readonly doc: SheetDoc;
+  /** 日期/占位文案跟着界面语言走 */
+  readonly lang: "zh" | "en";
   /** 页眉色块下沿 y */
   bandH = 0;
   private readonly accentH = 8;
 
-  constructor(ctx: CanvasRenderingContext2D, doc: SheetDoc) {
+  constructor(ctx: CanvasRenderingContext2D, doc: SheetDoc, lang: "zh" | "en" = "zh") {
     this.ctx = ctx;
     this.doc = doc;
+    this.lang = lang;
     this.pal = palette(doc.palette);
     this.W = SIZES[doc.size].w;
     this.H = SIZES[doc.size].h;
@@ -83,7 +88,7 @@ export class Painter {
     fillRect(ctx, 0, bandH, W, this.accentH, pal.accent);
 
     const d = pickDate(doc.date);
-    drawText(ctx, doc.kicker || "日报 / DAILY", M, bandH - Math.round(bandH * 0.5), {
+    drawText(ctx, doc.kicker || (this.lang === "en" ? "DAILY / SHEET" : "日报 / DAILY"), M, bandH - Math.round(bandH * 0.5), {
       size: 15,
       family: FONT_BODY,
       weight: 500,
@@ -97,7 +102,7 @@ export class Painter {
     let tSize = Math.round(clamp(bandH * 0.3, 38, 62));
     let lines: string[] = [];
     for (const s of [tSize, tSize - 6, tSize - 12]) {
-      lines = wrap(ctx, doc.title || "未填标题", titleMax, s, 700, FONT_BODY, 2);
+      lines = wrap(ctx, doc.title || (this.lang === "en" ? "Untitled" : "未填标题"), titleMax, s, 700, FONT_BODY, 2);
       if (lines.length <= 1) {
         tSize = s;
         break;
@@ -114,7 +119,9 @@ export class Painter {
 
     if (d) {
       const right = W - M;
-      drawText(ctx, `${d.y} 年 · ${d.m} 月 · 周${d.dow}`, right, bandH - Math.round(bandH * 0.6), {
+      const stamp =
+        this.lang === "en" ? `${MON_EN[Number(d.m) - 1]} ${d.y} · ${d.dowEn}` : `${d.y} 年 · ${d.m} 月 · 周${d.dow}`;
+      drawText(ctx, stamp, right, bandH - Math.round(bandH * 0.6), {
         size: 15,
         weight: 500,
         color: pal.onBand,
@@ -272,7 +279,7 @@ export class Painter {
 }
 
 /** 渲染整页；返回 canvas（逻辑尺寸 × scale） */
-export function renderSheet(doc: SheetDoc, template: SheetTemplate, scale = 2): HTMLCanvasElement {
+export function renderSheet(doc: SheetDoc, template: SheetTemplate, scale = 2, lang: "zh" | "en" = "zh"): HTMLCanvasElement {
   const { w, h } = SIZES[doc.size];
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(w * scale);
@@ -282,7 +289,7 @@ export function renderSheet(doc: SheetDoc, template: SheetTemplate, scale = 2): 
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
-  const p = new Painter(ctx, doc);
+  const p = new Painter(ctx, doc, lang);
   p.paintPaper();
   p.drawHeader();
   p.drawFields();

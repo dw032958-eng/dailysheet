@@ -2,7 +2,7 @@ import { emptyDoc, isoDate, PALETTES, SIZES, type SheetDoc, type SizeKey, type T
 import { renderSheet } from "../core/render";
 import { pdfFromCanvas } from "../core/pdf";
 import { TEMPLATES, templateById } from "../templates";
-import { PACKS, type Pack } from "../packs";
+import { PACKS, packContent, packName, packNote, type Pack } from "../packs";
 import { makeT, type Lang, type T } from "./i18n";
 import { filesToPhotos, MAX_PHOTOS, revokeAll, sortByTime } from "./photos";
 
@@ -47,7 +47,10 @@ export function mount(root: HTMLElement): void {
   let doc: SheetDoc = loadMeta() ?? emptyDoc();
   let scale = 2;
   let currentPack = "site";
+  /** 当前页面上的文案还是不是素材包原样——是的话，切语言时跟着一起翻译 */
+  let contentIsPack = false;
   let t: T = makeT(lang);
+  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
 
   const sidebar = el("aside", { class: "sidebar" });
   const stage = el("main", { class: "stage" });
@@ -86,6 +89,8 @@ export function mount(root: HTMLElement): void {
   // ---------- 渲染 ----------
 
   let raf = 0;
+  /** 上一次画出来的版式+尺寸，用来决定要不要播放换版动画 */
+  let lastSig = "";
   function drawSoon(): void {
     if (raf) return;
     raf = requestAnimationFrame(() => {
@@ -96,8 +101,16 @@ export function mount(root: HTMLElement): void {
 
   function draw(): void {
     const tpl = templateById(doc.template);
-    const canvas = renderSheet(doc, tpl, scale >= 2 ? 2 : 1);
+    const canvas = renderSheet(doc, tpl, scale >= 2 ? 2 : 1, lang);
     canvasHost.replaceChildren(canvas);
+    // 只有换版式/换尺寸时才让纸弹一下；打字时不闪
+    const sig = `${doc.template}|${doc.size}`;
+    if (sig !== lastSig) {
+      lastSig = sig;
+      preview.classList.remove("swap");
+      void preview.offsetWidth;
+      preview.classList.add("swap");
+    }
     // 给自动化测试/截图脚本留一个句柄（也方便用户自己在控制台导出）
     (window as unknown as { __sheetCanvas?: HTMLCanvasElement }).__sheetCanvas = canvas;
     const s = SIZES[doc.size];
@@ -156,6 +169,9 @@ export function mount(root: HTMLElement): void {
 
   function update(patch: Partial<SheetDoc>): void {
     doc = { ...doc, ...patch };
+    // 用户动了正文（标题/字段/要点…），就不再认为页面还是素材包预设
+    const contentKeys = ["title", "subtitle", "kicker", "bottomLabel", "fields", "bullets", "footer"] as const;
+    if (contentKeys.some((k) => k in patch)) contentIsPack = false;
     persist();
     drawSoon();
     if ("size" in patch || "template" in patch) rebuild();
@@ -317,16 +333,12 @@ export function mount(root: HTMLElement): void {
   }
 
   function sheetCanvas(): HTMLCanvasElement {
-    return renderSheet(doc, templateById(doc.template), 2);
+    return renderSheet(doc, templateById(doc.template), 2, lang);
   }
 
   function tainted(): void {
     // file:// 下把本地图片画进画布会把画布标记为「跨源」，浏览器不允许再导出
-    window.alert(
-      "这张图里有无法导出的本地文件。\n\n" +
-        "双击打开的单文件版受浏览器限制：示例图会把画布标记成「跨源」，导出会被拦。\n" +
-        "把你自己的照片拖进来就正常了；或改用在线版 / npm run dev。",
-    );
+    window.alert(t("failTainted"));
   }
 
   function save(blob: Blob, name: string): void {
@@ -386,18 +398,34 @@ export function mount(root: HTMLElement): void {
 
   function applyPack(p: Pack): void {
     currentPack = p.id;
+    const c = packContent(p, lang);
     doc = {
       ...doc,
       template: p.template,
       palette: p.palette,
-      kicker: p.kicker,
-      bottomLabel: p.bottomLabel,
-      title: p.title,
-      subtitle: p.subtitle,
-      fields: p.fields.map((f) => ({ ...f })),
-      bullets: p.bullets,
-      footer: p.footer,
+      kicker: c.kicker,
+      bottomLabel: c.bottomLabel,
+      title: c.title,
+      subtitle: c.subtitle,
+      fields: c.fields.map((f) => ({ ...f })),
+      bullets: c.bullets,
+      footer: c.footer,
     };
+    contentIsPack = true;
+    persist();
+    rebuild();
+  }
+
+  /** 切语言：内容还是素材包原样时，整页连正文一起换成另一种语言。 */
+  function switchLang(next: Lang): void {
+    if (next === lang) return;
+    lang = next;
+    document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+    const pack = PACKS.find((p) => p.id === currentPack);
+    if (contentIsPack && pack) {
+      applyPack(pack);
+      return;
+    }
     persist();
     rebuild();
   }
@@ -417,11 +445,7 @@ export function mount(root: HTMLElement): void {
           text: t("lang"),
           attrs: { type: "button" },
           on: {
-            click: () => {
-              lang = lang === "zh" ? "en" : "zh";
-              persist();
-              rebuild();
-            },
+            click: () => switchLang(lang === "zh" ? "en" : "zh"),
           },
         }),
       ),
@@ -443,14 +467,20 @@ export function mount(root: HTMLElement): void {
     // 素材包
     const packs = el("div", { class: "chips" });
     for (const p of PACKS) {
-      packs.append(chip(p.id === currentPack ? `${p.zh} ·` : p.zh, p.id === currentPack, () => applyPack(p), p.note));
+      const on = p.id === currentPack;
+      packs.append(chip(packName(p, lang), on, () => applyPack(p), packNote(p, lang)));
     }
     sidebar.append(section(t("pack"), packs));
 
     // 版式
     const tpls = el("div", { class: "chips" });
     for (const tpl of TEMPLATES) {
-      const b = chip(tpl.zh, tpl.id === doc.template, () => update({ template: tpl.id }), tpl.hintZh);
+      const b = chip(
+        lang === "en" ? tpl.en : tpl.zh,
+        tpl.id === doc.template,
+        () => update({ template: tpl.id }),
+        lang === "en" ? tpl.hintEn : tpl.hintZh,
+      );
       // 每个版式配一张 12×16 的小示意图，比纯文字好认
       b.prepend(el("i", { class: `mini mini-${tpl.id}` }));
       tpls.append(b);
@@ -466,14 +496,14 @@ export function mount(root: HTMLElement): void {
         },
       },
       ...(Object.keys(SIZES) as SizeKey[]).map((k) =>
-        el("option", { attrs: { value: k, ...(k === doc.size ? { selected: "selected" } : {}) }, text: `${SIZES[k].zh} · ${SIZES[k].px}` }),
+        el("option", { attrs: { value: k, ...(k === doc.size ? { selected: "selected" } : {}) }, text: `${lang === "en" ? SIZES[k].en : SIZES[k].zh} · ${SIZES[k].px}` }),
       ),
     );
     const dots = el("div", { class: "dots" });
     for (const pl of PALETTES) {
       const b = el("button", {
         class: `dot${pl.id === doc.palette ? " on" : ""}`,
-        attrs: { type: "button", title: pl.zh },
+        attrs: { type: "button", title: lang === "en" ? pl.en : pl.zh },
         on: { click: () => update({ palette: pl.id }) },
       });
       b.style.background = pl.paper;
@@ -673,6 +703,11 @@ export function mount(root: HTMLElement): void {
   (window as unknown as { __sheetApi?: unknown }).__sheetApi = {
     set: (patch: Partial<SheetDoc>) => update(patch),
     setTemplate: (id: TemplateId) => update({ template: id }),
+    setLang: (next: Lang) => switchLang(next),
+    applyPack: (id: string) => {
+      const p = PACKS.find((x) => x.id === id);
+      if (p) applyPack(p);
+    },
     loadDemo,
     getDoc: () => doc,
     canvas: () => (window as unknown as { __sheetCanvas?: HTMLCanvasElement }).__sheetCanvas,

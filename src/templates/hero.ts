@@ -17,7 +17,8 @@ export function heroBody(p: Painter, y0: number, y1: number): void {
 
   const thumbs = photos.slice(1, 5);
   const thumbH = thumbs.length ? clamp(Math.round((y1 - y0) * 0.2), 96, 190) : 0;
-  const thumbCapH = thumbs.some((t) => t.caption.trim()) ? 30 : 0;
+  // 一排四张缩略图时不再写字幕：那是索引，不是正文；三张以内才给说明
+  const thumbCapH = thumbs.length <= 3 && thumbH >= 128 && thumbs.some((t) => t.caption.trim()) ? 26 : 0;
   const heroH = y1 - y0 - (thumbs.length ? thumbH + thumbCapH + gap * 2 : 0);
   const heroW = innerW;
   const heroY = y0;

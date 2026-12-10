@@ -1,6 +1,6 @@
 {
   "name": "dailysheet",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Turn a day of photos into one printable page. 把一天的照片压成一页纸。",
   "type": "module",
   "license": "MIT",
@@ -23,6 +23,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "docs:shots": "node scripts/render-samples.mjs",
+    "docs:ui": "node scripts/ui-shot.mjs",
     "check": "npm run typecheck && npm test"
   },
   "devDependencies": {
