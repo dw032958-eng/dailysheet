@@ -3,7 +3,7 @@
  * 这里刻意不含任何行业字段——「施工部位/班组」只是预设包里的默认标签。
  */
 
-export type TemplateId = "grid" | "hero" | "timeline" | "note";
+export type TemplateId = "grid" | "hero" | "timeline" | "week" | "note";
 
 export interface PhotoItem {
   id: string;

@@ -30,6 +30,14 @@ const zh: Dict = {
   export: "导出",
   exportPng: "下载 PNG",
   exportJpg: "下载 JPG",
+  exportPdf: "下载 PDF",
+  copy: "复制图片",
+  copyOk: "已复制 · 去微信/钉钉里 Ctrl+V 直接粘贴",
+  copyFail: "这个浏览器不允许写剪贴板，已改为下载",
+  pdfOk: "PDF 已生成 · A4 满页，打印店直接能打",
+  failTainted: "这张图里有无法导出的本地文件：双击版请改用你自己的照片，或打开在线版",
+  toastPng: "已导出 {{px}} · {{size}}",
+  shortcuts: "快捷键：Ctrl+S 导出 PNG · Ctrl+Shift+S 导出 PDF · Ctrl+Shift+C 复制图片",
   scale: "清晰度",
   demo: "填示例内容",
   clear: "清空",
@@ -45,6 +53,7 @@ const zh: Dict = {
   privacy: "纯本地运行：没有上传、没有账号、没有统计",
   lang: "English",
   exportHint: "导出 {{px}}，微信/钉钉直接发不糊",
+  pill: "{{px}} · {{n}} 张",
 };
 
 const en: Dict = {
@@ -75,6 +84,14 @@ const en: Dict = {
   export: "Export",
   exportPng: "Download PNG",
   exportJpg: "Download JPG",
+  exportPdf: "Download PDF",
+  copy: "Copy image",
+  copyOk: "Copied — paste it straight into chat",
+  copyFail: "Clipboard blocked here, downloaded instead",
+  pdfOk: "PDF ready · full A4 page, print-shop friendly",
+  failTainted: "Some photos can't be exported here — drop your own photos, or use the online version",
+  toastPng: "Exported {{px}} · {{size}}",
+  shortcuts: "Ctrl+S PNG · Ctrl+Shift+S PDF · Ctrl+Shift+C copy",
   scale: "Quality",
   demo: "Load sample",
   clear: "Clear",
@@ -90,6 +107,7 @@ const en: Dict = {
   privacy: "Runs fully offline: no upload, no account, no analytics",
   lang: "中文",
   exportHint: "Exports {{px}} — sharp enough to send as-is",
+  pill: "{{px}} · {{n}} photos",
 };
 
 const DICTS: Record<Lang, Dict> = { zh, en };

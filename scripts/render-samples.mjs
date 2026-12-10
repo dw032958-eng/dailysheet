@@ -52,7 +52,11 @@ await cdp.send("Page.enable");
 await cdp.send("Page.navigate", { url });
 await sleep(2500);
 
-const templates = ["grid", "hero", "timeline", "note"];
+// 同一个浏览器 profile 只在第一次自动塞示例；重跑时手动补一次，否则截出来是空纸
+await cdp.send("Runtime.evaluate", { expression: "window.__sheetApi && window.__sheetApi.loadDemo()", awaitPromise: true });
+await sleep(2200);
+
+const templates = ["grid", "hero", "timeline", "week", "note"];
 for (const t of templates) {
   const res = await cdp.send("Runtime.evaluate", {
     expression: `(() => { __sheetApi.setTemplate("${t}"); __sheetApi.set({ size: "3:4" }); return 1; })()`,
@@ -68,7 +72,7 @@ for (const t of templates) {
   const comma = dataUrl.indexOf(",");
   if (comma < 0) throw new Error(`取 ${t} 画布失败`);
   const buf = Buffer.from(dataUrl.slice(comma + 1), "base64");
-  const path = `${outDir}/template-${t}.png`;
+  const path = `${outDir}/template-${t}.jpg`;
   writeFileSync(path, buf);
   console.log(`wrote ${path} ${buf.length} bytes`);
 }

@@ -13,8 +13,10 @@
 | 网格版 `grid` | 主图版 `hero` |
 | --- | --- |
 | ![网格](docs/template-grid.jpg) | ![主图](docs/template-hero.jpg) |
-| **时间轴版 `timeline`** | **纯文字版 `note`** |
-| ![时间轴](docs/template-timeline.jpg) | ![纯文字](docs/template-note.jpg) |
+| **时间轴版 `timeline`** | **周报版 `week`** |
+| ![时间轴](docs/template-timeline.jpg) | ![周报](docs/template-week.jpg) |
+| **纯文字版 `note`** | |
+| ![纯文字](docs/template-note.jpg) | |
 
 ---
 
@@ -36,13 +38,14 @@
 
 ## 功能
 
-- **照片**：拖拽 / 点选 / `Ctrl+V` 粘贴，最多 16 张；读 EXIF 拍摄时间，按天分组、按时间排序；HEIC 自动转 JPG（动态加载 `heic2any`）
-- **版式**：`grid` 网格 / `hero` 主图 / `timeline` 时间轴 / `note` 纯文字，四套共用同一套页眉页脚
+- **照片**：拖拽 / 点选 / `Ctrl+V` 粘贴，最多 60 张；读 EXIF 拍摄时间，按天分组、按时间排序；面板里拖拽排序、逐张写说明；HEIC 自动转 JPG（动态加载 `heic2any`）
+- **版式**：`grid` 网格 / `hero` 主图 / `timeline` 时间轴 / `week` 周报 / `note` 纯文字，五套共用同一套页眉页脚
 - **自适应网格**：按照片的实际宽高比挑列数，横图给横格、竖图给竖格；空格会被重罚，避免「一排三个里空一个」
 - **素材包**：施工 / 门店 / 旅行 / 活动 / 宠物 / 空白，一键换掉标题、字段、要点、配色
 - **配色**：5 套（工程深蓝、门店暖橙、旅行墨绿、夜场、极简黑白），整张图纸统一换色
 - **尺寸**：3:4、9:16、1:1、A4 打印，导出按 2 倍分辨率（A4 = 2480×3508）
-- **导出**：PNG / JPG，文件名自动带标题与日期；`Ctrl/Cmd + S`
+- **导出**：PNG / JPG，文件名自动带标题与日期；`Ctrl/Cmd + S`。也能导出 A4 PDF 发给打图店：`Ctrl/Cmd + P` 或导出面板里的「导出 PDF」
+- **可分享的模板链接**：`?pack=travel&template=week&title=在挪威的三天`，打开就是排好版的空壳
 - **隐私**：所有计算在本地 canvas 完成，没有后端、没有埋点、没有字体 CDN
 
 ---
@@ -86,6 +89,7 @@ npm run build:single   # 产物：dist-single/index.html（单文件，含所有
 | 键 | 作用 |
 | --- | --- |
 | `Ctrl/Cmd + S` | 导出 PNG |
+| `Ctrl/Cmd + P` | 导出 A4 PDF |
 | `Ctrl/Cmd + V` | 粘贴剪贴板里的图片 |
 | — | 切换版式/素材包会保留已填的文字 |
 
@@ -110,9 +114,9 @@ src/
 │  ├─ exif.ts       从 JPEG 头部读 DateTimeOriginal（无依赖）
 │  ├─ layout.ts     纯函数布局：ratiosOf / cellAspectOf / planGrid / groupByDay
 │  └─ render.ts     Painter：页眉、字段、底部块、页脚
-├─ templates/       grid / hero / timeline / note
+├─ templates/       grid / hero / timeline / week / note
 ├─ packs/           6 套素材包预设
-├─ ui/              app.ts（侧栏 + 状态）、photos.ts（载入/排序）、i18n.ts
+├─ ui/              app.ts（侧栏 + 状态 + 地址栏参数）、photos.ts（载入/排序）、i18n.ts
 └─ main.ts          挂载入口
 tests/              纯逻辑单测（vitest，不需要浏览器）
 scripts/            shot.mjs（CDP 截图）、render-samples.mjs（生成 docs 截图）
@@ -135,10 +139,10 @@ npm run build:single # 产物 dist-single/index.html 单文件
 
 ## Roadmap
 
-- [ ] 一个真正的「周报」版式（一周 7 天 × 每天几行）
-- [ ] 从剪贴板/文件夹批量导入时保留时间顺序
+- [x] 一个真正的「周报」版式（一周 7 天 × 每天几行）
+- [x] 从剪贴板/文件夹批量导入时保留时间顺序
+- [x] 可选的 PDF 导出（A4 打印更稳）
 - [ ] 用户自定义素材包并存成 JSON（导出/导入配置）
-- [ ] 可选的 PDF 导出（A4 打印更稳）
 - [ ] 更多语言（日语、繁体）
 
 ---
@@ -155,7 +159,8 @@ npm run build:single # 产物 dist-single/index.html 单文件
 
 **dailysheet** turns a day's photos plus a few lines of notes into one printable sheet (A4 / portrait) — for site daily reports, store logs, travel journals, event recaps, pet growth records.
 
-- 4 layouts (grid / hero / timeline / note), 6 content packs, 5 palettes, 4 output sizes
+- 5 layouts (grid / hero / timeline / weekly / note), 6 content packs, 5 palettes, 4 output sizes
+- Export PNG/JPG at 2x, or an A4 PDF ready for the print shop
 - EXIF-based day grouping, aspect-aware grid, HEIC support
 - 100% client-side: no upload, no account, no tracking; ships as a single HTML file too
 - TypeScript + Vite, layout math unit-tested (24 tests), MIT licensed

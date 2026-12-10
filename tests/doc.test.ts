@@ -55,8 +55,8 @@ describe("packs", () => {
 });
 
 describe("templates", () => {
-  it("四个版式齐全且都能被 templateById 找到", () => {
-    expect(TEMPLATES.map((t) => t.id).sort()).toEqual(["grid", "hero", "note", "timeline"]);
+  it("版式齐全且都能被 templateById 找到", () => {
+    expect(TEMPLATES.map((t) => t.id).sort()).toEqual(["grid", "hero", "note", "timeline", "week"]);
     for (const t of TEMPLATES) {
       expect(templateById(t.id).zh).toBe(t.zh);
     }

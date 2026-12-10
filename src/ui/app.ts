@@ -1,5 +1,6 @@
 import { emptyDoc, isoDate, PALETTES, SIZES, type SheetDoc, type SizeKey, type TemplateId } from "../core/doc";
 import { renderSheet } from "../core/render";
+import { pdfFromCanvas } from "../core/pdf";
 import { TEMPLATES, templateById } from "../templates";
 import { PACKS, type Pack } from "../packs";
 import { makeT, type Lang, type T } from "./i18n";
@@ -58,6 +59,30 @@ export function mount(root: HTMLElement): void {
   const canvasHost = el("div", { class: "canvas-host" });
   preview.append(canvasHost);
 
+  // ---------- 轻提示 ----------
+
+  const toastHost = el("div", { class: "toast-host" });
+  stage.append(toastHost);
+
+  let toastTimer = 0;
+  function toast(text: string, kind: "ok" | "warn" = "ok"): void {
+    const node = el("div", { class: `toast ${kind}`, text });
+    toastHost.append(node);
+    // 最多同时两条，免得堆成一片
+    while (toastHost.childElementCount > 2) toastHost.firstElementChild?.remove();
+    setTimeout(() => node.classList.add("in"), 10);
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => {
+      node.classList.remove("in");
+      setTimeout(() => node.remove(), 260);
+    }, 2600);
+  }
+
+  function prettySize(bytes: number): string {
+    if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+
   // ---------- 渲染 ----------
 
   let raf = 0;
@@ -76,7 +101,7 @@ export function mount(root: HTMLElement): void {
     // 给自动化测试/截图脚本留一个句柄（也方便用户自己在控制台导出）
     (window as unknown as { __sheetCanvas?: HTMLCanvasElement }).__sheetCanvas = canvas;
     const s = SIZES[doc.size];
-    pill.textContent = `${t("exportHint", { px: s.px })}`;
+    pill.textContent = t("pill", { px: s.px, n: doc.photos.length });
   }
 
   function persist(): void {
@@ -260,32 +285,70 @@ export function mount(root: HTMLElement): void {
     return `${base}-${doc.date || isoDate(new Date())}.${ext}`;
   }
 
-  function download(type: "png" | "jpg"): void {
-    const canvas = renderSheet(doc, templateById(doc.template), 2);
+  function sheetCanvas(): HTMLCanvasElement {
+    return renderSheet(doc, templateById(doc.template), 2);
+  }
+
+  function tainted(): void {
+    // file:// 下把本地图片画进画布会把画布标记为「跨源」，浏览器不允许再导出
+    window.alert(
+      "这张图里有无法导出的本地文件。\n\n" +
+        "双击打开的单文件版受浏览器限制：示例图会把画布标记成「跨源」，导出会被拦。\n" +
+        "把你自己的照片拖进来就正常了；或改用在线版 / npm run dev。",
+    );
+  }
+
+  function save(blob: Blob, name: string): void {
+    const url = URL.createObjectURL(blob);
+    const a = el("a", { attrs: { href: url, download: name } });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  function exportBlob(canvas: HTMLCanvasElement, type: "png" | "jpg"): Promise<Blob | null> {
     const mime = type === "png" ? "image/png" : "image/jpeg";
+    return new Promise((resolve) => {
+      try {
+        canvas.toBlob(resolve, mime, 0.94);
+      } catch {
+        tainted();
+        resolve(null);
+      }
+    });
+  }
+
+  async function download(type: "png" | "jpg"): Promise<void> {
+    const blob = await exportBlob(sheetCanvas(), type);
+    if (!blob) return;
+    save(blob, fileName(type));
+    toast(t("toastPng", { px: SIZES[doc.size].px, size: prettySize(blob.size) }));
+  }
+
+  async function downloadPdf(): Promise<void> {
     try {
-      canvas.toBlob(finishDownload(type), mime, 0.94);
+      const blob = await pdfFromCanvas(sheetCanvas(), { width: 595.28, height: 841.89, margin: 0 });
+      save(blob, fileName("pdf"));
+      toast(`${t("pdfOk")} · ${prettySize(blob.size)}`);
     } catch {
-      // file:// 下把本地图片画进画布会把画布标记为「跨源」，浏览器不允许再导出
-      window.alert(
-        "这张图里有无法导出的本地文件。\n\n" +
-          "双击打开的单文件版受浏览器限制：示例图会把画布标记成「跨源」，导出会被拦。\n" +
-          "把你自己的照片拖进来就正常了；或改用在线版 / npm run dev。",
-      );
-      return;
+      tainted();
     }
   }
 
-  function finishDownload(type: "png" | "jpg") {
-    return (blob: Blob | null) => {
-      if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const a = el("a", { attrs: { href: url, download: fileName(type) } });
-      document.body.append(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
-    };
+  async function copyImage(): Promise<void> {
+    const canvas = sheetCanvas();
+    const blob = await exportBlob(canvas, "png");
+    if (!blob) return;
+    try {
+      if (!navigator.clipboard || typeof ClipboardItem === "undefined") throw new Error("unsupported");
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      toast(t("copyOk"));
+    } catch {
+      // 剪贴板被浏览器拦住（http 非安全上下文、Safari 老版本等）：退回下载，别让用户白点
+      toast(t("copyFail"), "warn");
+      save(blob, fileName("png"));
+    }
   }
 
   // ---------- 组装侧栏 ----------
@@ -356,7 +419,10 @@ export function mount(root: HTMLElement): void {
     // 版式
     const tpls = el("div", { class: "chips" });
     for (const tpl of TEMPLATES) {
-      tpls.append(chip(tpl.zh, tpl.id === doc.template, () => update({ template: tpl.id }), tpl.hintZh));
+      const b = chip(tpl.zh, tpl.id === doc.template, () => update({ template: tpl.id }), tpl.hintZh);
+      // 每个版式配一张 12×16 的小示意图，比纯文字好认
+      b.prepend(el("i", { class: `mini mini-${tpl.id}` }));
+      tpls.append(b);
     }
     sidebar.append(section(t("template"), tpls));
 
@@ -472,9 +538,14 @@ export function mount(root: HTMLElement): void {
         el("label", { class: "lbl", text: t("scale") }),
         scaleSel,
         el("div", { class: "row" },
-          el("button", { class: "primary", text: t("exportPng"), attrs: { type: "button" }, on: { click: () => download("png") } }),
-          el("button", { class: "ghost", text: t("exportJpg"), attrs: { type: "button" }, on: { click: () => download("jpg") } }),
+          el("button", { class: "primary", text: t("exportPng"), attrs: { type: "button" }, on: { click: () => void download("png") } }),
+          el("button", { class: "ghost", text: t("copy"), attrs: { type: "button" }, on: { click: () => void copyImage() } }),
         ),
+        el("div", { class: "row" },
+          el("button", { class: "ghost", text: t("exportJpg"), attrs: { type: "button" }, on: { click: () => void download("jpg") } }),
+          el("button", { class: "ghost", text: t("exportPdf"), attrs: { type: "button" }, on: { click: () => void downloadPdf() } }),
+        ),
+        el("p", { class: "hint", text: t("shortcuts") }),
         el("div", { class: "row" },
           el("button", { class: "ghost", text: t("demo"), attrs: { type: "button" }, on: { click: () => void loadDemo() } }),
           el("button", {
@@ -547,11 +618,17 @@ export function mount(root: HTMLElement): void {
     rebuild();
   }
 
-  // 快捷键：Cmd/Ctrl+S 导出 PNG
+  // 快捷键：Ctrl+S 导出 PNG，Ctrl+Shift+S 导出 PDF，Ctrl+Shift+C 复制图片
   window.addEventListener("keydown", (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+    if (!(e.metaKey || e.ctrlKey)) return;
+    const k = e.key.toLowerCase();
+    if (k === "s") {
       e.preventDefault();
-      download("png");
+      if (e.shiftKey) void downloadPdf();
+      else void download("png");
+    } else if (k === "c" && e.shiftKey) {
+      e.preventDefault();
+      void copyImage();
     }
   });
 
@@ -568,12 +645,38 @@ export function mount(root: HTMLElement): void {
     loadDemo,
     getDoc: () => doc,
     canvas: () => (window as unknown as { __sheetCanvas?: HTMLCanvasElement }).__sheetCanvas,
+    /** 返回 PDF 字节数，方便自检/截图脚本断言（不触发下载） */
+    pdfBytes: async (): Promise<number> => {
+      const blob = await pdfFromCanvas(sheetCanvas(), { width: 595.28, height: 841.89, margin: 0 });
+      (window as unknown as { __lastPdf?: Blob }).__lastPdf = blob;
+      return blob.size;
+    },
+    toast,
   };
 
   void doc;
   rebuild();
   const autoPack = PACKS.find((p) => p.id === currentPack);
   if (!localStorage.getItem(STORE_KEY) && autoPack) applyPack(autoPack);
+
+  // 地址栏参数：?title=&pack=&template=&size=&palette=
+  // 用来做「模板分享链接」——对方打开就是排好版的空壳，直接丢照片就行。
+  const q = new URLSearchParams(location.search);
+  const packParam = PACKS.find((p) => p.id === q.get("pack"));
+  if (packParam) applyPack(packParam);
+  const urlPatch: Partial<SheetDoc> = {};
+  const qTitle = q.get("title")?.trim();
+  if (qTitle) urlPatch.title = qTitle.slice(0, 40);
+  const qSub = q.get("subtitle")?.trim();
+  if (qSub) urlPatch.subtitle = qSub.slice(0, 60);
+  const tplParam = TEMPLATES.find((x) => x.id === q.get("template"));
+  if (tplParam) urlPatch.template = tplParam.id;
+  const sizeParam = q.get("size");
+  if (sizeParam && sizeParam in SIZES) urlPatch.size = sizeParam as SizeKey;
+  const palParam = PALETTES.find((x) => x.id === q.get("palette"));
+  if (palParam) urlPatch.palette = palParam.id;
+  if (Object.keys(urlPatch).length) update(urlPatch);
+
   // 首次打开塞点示例，避免空白页劝退。
   // 但双击打开的单文件版（file://）不能这么做：把本地图片画进 canvas 会污染画布，导出会被浏览器拦。
   if (location.protocol !== "file:" && !localStorage.getItem(`${STORE_KEY}.demo`)) {

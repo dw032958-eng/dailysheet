@@ -3,6 +3,7 @@ import type { TemplateId } from "../core/doc";
 import { gridBody } from "./grid";
 import { heroBody } from "./hero";
 import { timelineBody } from "./timeline";
+import { weekBody } from "./week";
 import { noteBody } from "./note";
 
 export interface SheetTemplate {
@@ -35,6 +36,13 @@ export const TEMPLATES: SheetTemplate[] = [
     en: "Timeline",
     hintZh: "按拍摄日期分组，适合周报/纪事",
     body: timelineBody,
+  },
+  {
+    id: "week",
+    zh: "周报",
+    en: "Weekly",
+    hintZh: "一周 7 行，每天一条，最像周会材料",
+    body: weekBody,
   },
   {
     id: "note",
