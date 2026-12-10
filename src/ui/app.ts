@@ -336,8 +336,11 @@ export function mount(root: HTMLElement): void {
     // 照片
     const photoKids: (Node | string)[] = [dropzone()];
     if (doc.photos.length) {
-      photoKids.push(el("p", { class: "note", text: t("sortNote") }));
-      doc.photos.forEach((p, i) => photoKids.push(photoRow(p, i)));
+      // 照片多一点时列表自己滚动，别把下面的字段/要点挤出屏幕
+      const list = el("div", { class: "photo-list" });
+      list.append(el("p", { class: "note", text: t("sortNote") }));
+      doc.photos.forEach((p, i) => list.append(photoRow(p, i)));
+      photoKids.push(list);
     } else {
       photoKids.push(el("p", { class: "note", text: t("emptyPhotos") }));
     }

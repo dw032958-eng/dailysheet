@@ -309,6 +309,23 @@ button {
   margin: 8px 0;
 }
 
+.photo-list {
+  max-height: 30vh;
+  overflow-y: auto;
+  padding-right: 4px;
+  margin-top: 2px;
+  border-radius: 6px;
+}
+
+.photo-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.photo-list::-webkit-scrollbar-thumb {
+  background: #333c48;
+  border-radius: 3px;
+}
+
 .photo-row {
   display: grid;
   grid-template-columns: 22px 44px minmax(0, 1fr) 26px 26px 26px;
