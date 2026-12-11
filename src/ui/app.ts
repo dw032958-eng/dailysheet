@@ -24,6 +24,8 @@ function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 const STORE_KEY = "dailysheet.v2";
+const INTRO_KEY = "dailysheet.intro";
+const REPO_URL = "https://github.com/dw032958-eng/dailysheet";
 
 interface Meta {
   template: TemplateId;
@@ -430,6 +432,69 @@ export function mount(root: HTMLElement): void {
     rebuild();
   }
 
+  /** 首次进入/点问号时的介绍层：三句话讲清它是什么，配一段真录的小演示 */
+  function openIntro(): void {
+    if (document.querySelector(".intro")) return;
+
+    const step = (n: string, title: string, desc: string) =>
+      el(
+        "li",
+        { class: "intro-step" },
+        el("span", { class: "intro-n", text: n }),
+        el("div", { class: "intro-text" }, el("strong", { text: title }), el("p", { text: desc })),
+      );
+
+    const gif = el("img", { class: "intro-gif", attrs: { src: "media/demo.gif", alt: t("introDemo"), loading: "lazy" } });
+    // 单文件版里没有 media/，图挂了就直接不显示，三步说明照样能看
+    gif.addEventListener("error", () => gif.remove());
+
+    const card = el(
+      "div",
+      { class: "intro-card" },
+      gif,
+      el(
+        "div",
+        { class: "intro-body" },
+        el("h2", { text: t("introTitle") }),
+        el("p", { class: "intro-lead", text: t("introLead") }),
+        el(
+          "ol",
+          { class: "intro-steps" },
+          step("1", t("introStep1"), t("introStep1d")),
+          step("2", t("introStep2"), t("introStep2d")),
+          step("3", t("introStep3"), t("introStep3d")),
+        ),
+        el(
+          "div",
+          { class: "intro-actions" },
+          el("button", { class: "primary", text: t("introStart"), attrs: { type: "button" }, on: { click: () => close() } }),
+          el("a", {
+            class: "intro-link",
+            text: `${t("introRepo")} ↗`,
+            attrs: { href: REPO_URL, target: "_blank", rel: "noreferrer noopener" },
+          }),
+        ),
+      ),
+    );
+
+    const wrap = el("div", { class: "intro", attrs: { role: "dialog", "aria-modal": "true" } }, card);
+
+    function close(): void {
+      wrap.remove();
+      document.removeEventListener("keydown", onKey);
+    }
+    function onKey(ev: KeyboardEvent): void {
+      if (ev.key === "Escape") close();
+    }
+
+    wrap.addEventListener("click", (ev) => {
+      if (ev.target === wrap) close();
+    });
+    document.addEventListener("keydown", onKey);
+    document.body.append(wrap);
+    setTimeout(() => card.querySelector<HTMLElement>(".primary")?.focus(), 40);
+  }
+
   function rebuild(): void {
     sidebar.replaceChildren();
     t = makeT(lang);
@@ -447,6 +512,12 @@ export function mount(root: HTMLElement): void {
           on: {
             click: () => switchLang(lang === "zh" ? "en" : "zh"),
           },
+        }),
+        el("button", {
+          class: "help",
+          text: "?",
+          attrs: { type: "button", title: t("introHelp"), "aria-label": t("introHelp") },
+          on: { click: () => openIntro() },
         }),
       ),
     );
@@ -755,5 +826,11 @@ export function mount(root: HTMLElement): void {
         text: "双击打开的单文件版：受浏览器限制，示例图会让画布无法导出，所以不自动加载。把你的照片拖进来就能正常导出。",
       }),
     );
+  }
+
+  // 第一次来先讲清这是什么（之后不再打扰，侧栏的问号可以随时叫回来）
+  if (!localStorage.getItem(INTRO_KEY)) {
+    localStorage.setItem(INTRO_KEY, "1");
+    setTimeout(openIntro, 700);
   }
 }

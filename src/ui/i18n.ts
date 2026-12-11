@@ -54,6 +54,18 @@ const zh: Dict = {
   lang: "English",
   exportHint: "导出 {{px}}，微信/钉钉直接发不糊",
   pill: "{{px}} · {{n}} 张",
+  introHelp: "怎么用",
+  introTitle: "把一堆照片，排成一页纸",
+  introLead: "适合每天/每几天要交一份带照片的汇报：施工日报、门店日结、旅行纪事、活动复盘。全程在本机跑，照片不上传。",
+  introStep1: "拖进照片",
+  introStep1d: "按拍摄时间自动分天，横竖混排也能排整齐",
+  introStep2: "选素材包 + 版式",
+  introStep2d: "五套包（施工/门店/旅行/活动/宠物）× 五种版式，字段和文案跟着换",
+  introStep3: "导出 PNG / PDF",
+  introStep3d: "4 种尺寸 × 2 倍清晰度，微信直接发，也能拿去打印",
+  introStart: "开始使用",
+  introRepo: "GitHub",
+  introDemo: "看演示",
 };
 
 const en: Dict = {
@@ -108,6 +120,18 @@ const en: Dict = {
   lang: "中文",
   exportHint: "Exports {{px}} — sharp enough to send as-is",
   pill: "{{px}} · {{n}} photos",
+  introHelp: "How it works",
+  introTitle: "把一堆照片，排成一页纸",
+  introLead: "适合每天/每几天要交一份带照片的汇报：施工日报、门店日结、旅行纪事、活动复盘。全程在本机跑，照片不上传。",
+  introStep1: "拖进照片",
+  introStep1d: "按拍摄时间自动分天，横竖混排也能排整齐",
+  introStep2: "选素材包 + 版式",
+  introStep2d: "五套包（施工/门店/旅行/活动/宠物）× 五种版式，字段和文案跟着换",
+  introStep3: "导出 PNG / PDF",
+  introStep3d: "4 种尺寸 × 2 倍清晰度，微信直接发，也能拿去打印",
+  introStart: "开始使用",
+  introRepo: "GitHub",
+  introDemo: "看演示",
 };
 
 const DICTS: Record<Lang, Dict> = { zh, en };

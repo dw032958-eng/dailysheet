@@ -1,5 +1,12 @@
 # 更新记录
 
+## 0.3.0
+
+- 新增首次进入的介绍层：一句话讲清是什么、三步上手、`media/demo.gif` 真录演示；点过「开始使用」后不再打扰，侧栏的问号 `?` 可随时叫回来
+- 新增 7 秒演示录像 `public/media/demo.gif`（800px，约 2 MB）与 `public/media/demo.mp4`，README 顶部直接放 GIF
+- 新增 `scripts/demo-gif.mjs`：走 CDP `Page.startScreencast` 录真操作（拖照片 → 换版式），帧序列交给 ffmpeg 出 GIF/MP4；录制时会暂停背景光斑，避免每帧都不同导致体积暴涨
+- README 首屏补「三件事」摘要与在线地址
+
 ## 0.2.1
 
 - 修复英文界面里素材包、版式、尺寸、配色仍是中文的问题；切语言时若内容是素材包默认文案，会连同正文一起翻译

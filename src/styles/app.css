@@ -850,3 +850,152 @@ button {
     transition: none !important;
   }
 }
+
+/* ---------------- 问号按钮 + 首次进入的介绍层 ---------------- */
+
+.brand .help {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--ink-2);
+  font: 600 14px/1 var(--font);
+  cursor: pointer;
+  transition: transform 0.16s var(--ease), border-color 0.16s var(--ease), color 0.16s var(--ease);
+}
+
+.brand .help:hover {
+  transform: translateY(-1px);
+  border-color: rgba(238, 80, 42, 0.45);
+  color: var(--accent);
+}
+
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(26, 22, 18, 0.42);
+  backdrop-filter: blur(6px) saturate(120%);
+  animation: introIn 0.24s var(--ease) both;
+}
+
+.intro-card {
+  width: min(760px, 100%);
+  max-height: min(88vh, 900px);
+  overflow: auto;
+  border-radius: 22px;
+  background: var(--card);
+  box-shadow: 0 40px 90px -40px rgba(40, 30, 20, 0.55), 0 2px 0 rgba(255, 255, 255, 0.9) inset;
+  animation: introCard 0.3s var(--ease) both;
+}
+
+.intro-gif {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.intro-body {
+  padding: 26px 30px 28px;
+}
+
+.intro-body h2 {
+  margin: 0 0 8px;
+  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+
+.intro-lead {
+  margin: 0 0 20px;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.intro-steps {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 22px;
+  padding: 0;
+  list-style: none;
+}
+
+.intro-step {
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.intro-n {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #f9784b, var(--accent));
+  color: #fff;
+  font: 700 13px/1 var(--font);
+  box-shadow: 0 6px 14px -8px rgba(238, 80, 42, 0.9);
+}
+
+.intro-text strong {
+  display: block;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.intro-text p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.intro-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.intro-actions .primary {
+  width: auto;
+  padding: 11px 26px;
+}
+
+.intro-link {
+  color: var(--ink-2);
+  font-size: 13.5px;
+  text-decoration: none;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 2px;
+}
+
+.intro-link:hover {
+  color: var(--accent);
+  border-color: rgba(238, 80, 42, 0.45);
+}
+
+@keyframes introIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes introCard {
+  from { opacity: 0; transform: translateY(14px) scale(0.99); }
+  to { opacity: 1; transform: none; }
+}
+.intro-gif {
+  max-height: min(44vh, 400px);
+  object-fit: cover;
+  object-position: 50% 32%;
+}

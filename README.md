@@ -2,9 +2,14 @@
 
 把「今天拍的一堆照片 + 几条要点」排成一张干净的 A4 / 竖版图，**完全在浏览器里跑，照片不上传**。
 
+![拖入照片 → 自动分天 → 换版式 → 导出](public/media/demo.gif)
+
+三件事：**拖照片**（按拍摄时间自动分天）→ **选素材包 + 版式**（五套包 × 五种版式）→ **导出 PNG**（4 种尺寸 × 2 倍清晰度，微信/打印直接发）。
+
 适合：施工日报、门店日结、旅行纪事、活动复盘、宠物成长记录——任何「每天/每几天要交一份带照片的汇报」的场景。
 
 > Photos + a few lines of text → one printable sheet. 100% client-side, no upload, no account, no tracking.
+> [▶ 看 10 秒演示](public/media/demo.mp4) · [在线使用](https://dw032958-eng.github.io/dailysheet/)
 
 ---
 
